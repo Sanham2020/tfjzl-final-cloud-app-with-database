@@ -1,7 +1,7 @@
 from django.shortcuts import render
 from django.http import HttpResponseRedirect
 # <HINT> Import any new Models here
-from .models import Course, Enrollment
+from .models import Course, Enrollment, Question, Choice, Submission
 from django.contrib.auth.models import User
 from django.shortcuts import get_object_or_404, render, redirect
 from django.urls import reverse
@@ -111,6 +111,97 @@ def enroll(request, course_id):
          # Add each selected choice object to the submission object
          # Redirect to show_exam_result with the submission id
 #def submit(request, course_id):
+
+
+def submit(request, course_id):
+    if request.method != 'POST':
+        return redirect('onlinecourse:course_details', course_id=course_id)
+
+    course = get_object_or_404(Course, pk=course_id)
+
+    # Get the enrollment for the logged-in learner
+    enrollment = get_object_or_404(
+        Enrollment,
+        user=request.user,
+        course=course
+    )
+
+    # Create a new submission
+    submission = Submission.objects.create(enrollment=enrollment)
+
+    # Collect selected answers
+    selected_ids = extract_answers(request)
+
+    # Add selected choices to the submission
+    choices = Choice.objects.filter(
+        id__in=selected_ids,
+        question__course=course
+    )
+
+    submission.choices.add(*choices)
+
+    # Redirect to the exam result page
+    return HttpResponseRedirect(
+        reverse(
+            'onlinecourse:show_exam_result',
+            args=(course.id, submission.id)
+        )
+    )
+
+
+def show_exam_result(request, course_id, submission_id):
+    course = get_object_or_404(Course, pk=course_id)
+
+    # Retrieve the learner's submission
+    submission = get_object_or_404(
+        Submission,
+        pk=submission_id,
+        enrollment__user=request.user,
+        enrollment__course=course
+    )
+
+    # Get selected choice IDs
+    selected_ids = list(
+        submission.choices.values_list('id', flat=True)
+    )
+
+    # Calculate the result for each question
+    questions = Question.objects.filter(course=course)
+
+    question_results = []
+    total_score = 0
+    max_score = 0
+
+    for question in questions:
+        is_correct = question.is_get_score(selected_ids)
+
+        max_score += question.grade
+
+        if is_correct:
+            total_score += question.grade
+
+        question_results.append({
+            'question': question,
+            'choices': question.choice_set.all(),
+            'selected_ids': selected_ids,
+            'is_correct': is_correct,
+            'grade': question.grade
+        })
+
+    context = {
+        'course': course,
+        'submission': submission,
+        'question_results': question_results,
+        'total_score': total_score,
+        'max_score': max_score
+    }
+
+    return render(
+        request,
+        'onlinecourse/exam_result_bootstrap.html',
+        context
+    )
+
 
 
 # An example method to collect the selected choices from the exam form from the request object
