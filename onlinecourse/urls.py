@@ -15,10 +15,14 @@ urlpatterns = [
     path('<int:pk>/', views.CourseDetailView.as_view(), name='course_details'),
     path('<int:course_id>/enroll/', views.enroll, name='enroll'),
 
-    # Route for submitting exam answers
+    # Submit exam answers
     path('<int:course_id>/submit/', views.submit, name='submit'),
 
-    # Route for displaying exam results
-    path('<int:course_id>/exam_result/', views.show_exam_result, name='exam_result'),
+    # Display exam results
+    path(
+        '<int:course_id>/exam_result/<int:submission_id>/',
+        views.show_exam_result,
+        name='show_exam_result'
+    ),
 
 ] + static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)
